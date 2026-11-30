@@ -175,10 +175,13 @@ public sealed class SeekbeamEngine : IDisposable
             if (_disposed) return; // closed meanwhile (an exception on a pool thread would end the process)
             try { Usage.RebuildIdMap(); }
             catch (Exception ex) { if (!_disposed) Log.Warn("Engine", "Usage map: " + ex.Message); }
-            // Content index from 1.1 (or words lost in a crash): list its words now, not at the first maintenance,
-            // which waits 2 minutes and skips while the name indexer is busy (then 30 more minutes).
-            FillWordList();
         });
+        // Content index from 1.1 (or words lost in a crash): list its words now, not at the first maintenance, which
+        // waits 2 minutes and skips while the name indexer is busy (then 30 more minutes). A thread of its own: a
+        // thread-pool item can wait a long time when the pool is saturated at startup.
+        if (ContentDb.LexiconBackfillPending)
+            new Thread(() => { Thread.Sleep(2000); FillWordList(); })
+            { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Seekbeam word list" }.Start();
     }
 
     /// <summary>

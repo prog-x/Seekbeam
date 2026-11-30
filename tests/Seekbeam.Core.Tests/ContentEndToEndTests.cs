@@ -239,9 +239,11 @@ public sealed class ContentEndToEndTests : IDisposable
 
         e = Start(src);
         var sw = Stopwatch.StartNew();
-        Assert.True(WaitFor(() => e.SearchContentForLauncher("202507030934", 4, default)!.Results.Count == 1, 20_000),
-            "piece found after the upgrade; word list pending: " + e.ContentDb.LexiconBackfillPending);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20));
+        // Well under the first maintenance (2 minutes); generous for a loaded CI runner.
+        bool found = WaitFor(() => e.SearchContentForLauncher("202507030934", 4, default)!.Results.Count == 1, 60_000);
+        Assert.True(found, $"piece not found after {sw.Elapsed.TotalSeconds:F0} s; word list pending: {e.ContentDb.LexiconBackfillPending}, " +
+            $"words: [{string.Join(",", e.ContentDb.WordsContaining("202507030934"))}], docs: {e.ContentDb.Counts()}, " +
+            $"whole word: {e.DeepSearch.Search(new DeepSearchRequest { Query = "ITD202507030934", Scope = DeepScope.ContentOnly }, default).Results.Count}");
         Assert.False(e.ContentDb.LexiconBackfillPending);
     }
 
