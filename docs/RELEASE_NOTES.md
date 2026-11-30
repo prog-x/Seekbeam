@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## 1.1.1 — 2026-11-30
+
+Document contents are now searched inside longer words: a number or a code glued to letters (`ITD202507030934`) is found from any piece of it.
+
+**Upgrading from 1.1.0**: nothing to do. The content index (`content.db` v2) is upgraded in place at the first start and its word list is filled in the background within seconds; nothing is re-extracted. Going back to 1.1.0 stays possible (it ignores the word list).
+
 - **Pieces of longer words are found in document contents** (TD-22). `202507030934` now finds a spreadsheet containing `ITD202507030934`: the full-text index only knew whole words and word beginnings, so a number or code glued to letters was out of reach. When neither the exact words nor the word beginnings find anything, the launcher and the advanced search look for the indexed words that contain what you typed (3 characters or more) and say so ("inside longer words"). Precise queries are unchanged. Only the list of distinct words gets a small trigram index, never the texts; an existing content index is upgraded in place (`content.db` v2) and its word list filled once in the background a few seconds after startup, without re-extracting anything.
 
 ## 1.1.0 — 2026-11-26

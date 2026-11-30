@@ -61,7 +61,7 @@ Chaque document existe en `X.md` (anglais) et `X.fr.md` (français). Quand vous 
 ## Publication d'une version (mainteneurs)
 
 1. Mettez à jour `<Version>` dans `Directory.Build.props` et la section « Non publié » de `docs/RELEASE_NOTES.md` / `.fr.md`.
-2. Créez et poussez le tag : `git tag v1.1.0 && git push origin v1.1.0`.
+2. Créez et poussez le tag : `git tag v1.1.1 && git push origin v1.1.1`.
 3. Le workflow `Release` compile, teste et empaquette Seekbeam, puis crée une release GitHub en **brouillon** avec le MSI, le zip portable et `SHA256SUMS.txt`. Relisez-la, puis publiez-la.
 
 ## Licence

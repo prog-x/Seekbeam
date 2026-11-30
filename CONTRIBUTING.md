@@ -61,7 +61,7 @@ Each document exists as `X.md` (English) and `X.fr.md` (French). When you change
 ## Releases (maintainers)
 
 1. Update `<Version>` in `Directory.Build.props` and the `Unreleased` section of `docs/RELEASE_NOTES.md` / `.fr.md`.
-2. Tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
+2. Tag and push: `git tag v1.1.1 && git push origin v1.1.1`.
 3. The `Release` workflow builds, tests and packages Seekbeam, then creates a **draft** GitHub release with the MSI, the portable zip and `SHA256SUMS.txt`. Review it and publish it.
 
 ## License
