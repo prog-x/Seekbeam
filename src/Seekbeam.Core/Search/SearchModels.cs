@@ -66,7 +66,7 @@ public sealed class SearchResultSet
 }
 
 /// <summary>Which step of the relaxation ladder produced the content results.</summary>
-public enum ContentMatchMode { None, AllWords, AllWordsAsPrefixes, SomeWords }
+public enum ContentMatchMode { None, AllWords, AllWordsAsPrefixes, WithinWords, SomeWords }
 
 /// <summary>Usage/learning boosts keyed by entry id (small, bounded by the history size).</summary>
 public sealed class UsageBoosts

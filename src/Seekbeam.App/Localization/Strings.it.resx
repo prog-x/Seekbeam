@@ -346,6 +346,8 @@ Indicizzare comunque il contenuto di Download?</value></data>
   <data name="Launcher_ContentMore" xml:space="preserve"><value> · +{0} dal contenuto</value></data>
   <data name="Launcher_ContentPrefix" xml:space="preserve"><value> (parole che iniziano così)</value></data>
   <data name="Deep_MatchPrefix" xml:space="preserve"><value> · contenuto: parole trovate come inizio di parola</value></data>
+  <data name="Launcher_ContentWithin" xml:space="preserve"><value> (all&apos;interno di parole più lunghe)</value></data>
+  <data name="Deep_MatchWithin" xml:space="preserve"><value> · contenuto: parole trovate all&apos;interno di parole più lunghe</value></data>
   <data name="Deep_MatchSome" xml:space="preserve"><value> · risultati parziali: questi documenti contengono solo alcune delle parole</value></data>
   <data name="Tab_Apps" xml:space="preserve"><value>Applicazioni</value></data>
   <data name="Kind_Command" xml:space="preserve"><value>Comando</value></data>

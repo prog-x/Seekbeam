@@ -109,6 +109,7 @@ public partial class DeepSearchWindow : Window
                           t.Result.ContentMatch switch
                           {
                               Core.Search.ContentMatchMode.AllWordsAsPrefixes => L.T("Deep_MatchPrefix"),
+                              Core.Search.ContentMatchMode.WithinWords => L.T("Deep_MatchWithin"),
                               Core.Search.ContentMatchMode.SomeWords => L.T("Deep_MatchSome"),
                               _ => "",
                           };

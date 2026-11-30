@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Pieces of longer words are found in document contents** (TD-22). `202507030934` now finds a spreadsheet containing `ITD202507030934`: the full-text index only knew whole words and word beginnings, so a number or code glued to letters was out of reach. When neither the exact words nor the word beginnings find anything, the launcher and the advanced search look for the indexed words that contain what you typed (3 characters or more) and say so ("inside longer words"). Precise queries are unchanged. Only the list of distinct words gets a small trigram index, never the texts; an existing content index is upgraded in place (`content.db` v2) and its word list filled once in the background a few seconds after startup, without re-extracting anything.
+
 ## 1.1.0 — 2026-11-26
 
 Seekbeam now takes you to a folder from any Open / Save As dialog and from Explorer, like Listary, and also finds the folders outside your indexed locations. It also understands `Win+R` commands and your own aliases, and fixes four issues of 1.0.0.

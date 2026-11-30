@@ -183,6 +183,69 @@ public sealed class ContentEndToEndTests : IDisposable
     }
 
     /// <summary>
+    /// Regression ("202507030934" typed, "IDT202507030934" in a spreadsheet's text, nothing found): a piece of a longer
+    /// word is found by the launcher and the advanced search once the exact and prefix steps find nothing, flagged as such.
+    /// </summary>
+    [Fact]
+    public void PieceOfALongerWordIsFoundWhenNothingStricterMatches()
+    {
+        string src = Path.Combine(_base, "src");
+        Directory.CreateDirectory(src);
+        File.WriteAllText(Path.Combine(src, "20260206_etapes_installation.csv"), "Étape;Référence\nLivraison;IDT202507030934\nMise en service;IDT202507031200");
+        File.WriteAllText(Path.Combine(src, "planning.txt"), "Le planning 202507030934 démarre en juillet.");
+        var e = Start(src);
+        Assert.True(WaitFor(() => e.ContentDb.Counts().Docs >= 2 && !e.ContentIndexer!.Stats().Busy), "content indexed");
+
+        // The exact word exists in planning.txt: no expansion, only that document.
+        var r = e.DeepSearch.Search(new DeepSearchRequest { Query = "202507030934", Scope = DeepScope.ContentOnly }, default);
+        Assert.Equal("planning.txt", Assert.Single(r.Results).Name);
+        Assert.Equal(Search.ContentMatchMode.AllWords, r.ContentMatch);
+
+        // Only inside a longer word: found in both searches, highlighted in the snippet.
+        r = e.DeepSearch.Search(new DeepSearchRequest { Query = "2025070312", Scope = DeepScope.ContentOnly }, default);
+        var hit = Assert.Single(r.Results);
+        Assert.StartsWith("20260206_etapes", hit.Name);
+        Assert.Equal(Search.ContentMatchMode.WithinWords, r.ContentMatch);
+        Assert.Contains("IDT202507031200", hit.Snippet);
+        Assert.NotEmpty(hit.SnippetHighlights);
+        var c = e.SearchContentForLauncher("2025070312", 4, default)!;
+        Assert.StartsWith("20260206_etapes", Assert.Single(c.Results).Name);
+        Assert.Equal(Search.ContentMatchMode.WithinWords, c.ContentMatch);
+        // With another word, every word must still match (piece or whole word).
+        Assert.Single(e.SearchContentForLauncher("2025070312 livraison", 4, default)!.Results);
+        Assert.Empty(e.SearchContentForLauncher("2025070312 juillet", 4, default)!.Results);
+    }
+
+    /// <summary>
+    /// Regression (test build on an index made by 1.1.0: pieces found nothing): the word list of an existing content
+    /// index is filled seconds after startup, not at the first maintenance (2 minutes, skipped while the name indexer
+    /// is busy, then 30 minutes).
+    /// </summary>
+    [Fact]
+    public void WordListOfAContentIndexFrom110IsFilledSoonAfterStartup()
+    {
+        string src = Path.Combine(_base, "src");
+        Directory.CreateDirectory(src);
+        File.WriteAllText(Path.Combine(src, "inventaire.csv"), "Poste;Série\nPC-01;ITD202507030934");
+        var e = Start(src);
+        Assert.True(WaitFor(() => e.ContentDb.Counts().Docs >= 1 && !e.ContentIndexer!.Stats().Busy), "content indexed");
+        e.Dispose();
+        _engine = null;
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        // Back to the state left by 1.1.0: content.db v1, no word list.
+        using (var con = new SeekbeamStorage(Path.Combine(_base, "data")).OpenDatabase(ContentDb.FileName))
+            Catalog.CatalogDb.Exec(con, "DROP TABLE lexicon_tri; DROP TABLE lexicon; DROP TABLE meta; PRAGMA user_version=1;");
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+        e = Start(src);
+        var sw = Stopwatch.StartNew();
+        Assert.True(WaitFor(() => e.SearchContentForLauncher("202507030934", 4, default)!.Results.Count == 1, 20_000),
+            "piece found after the upgrade; word list pending: " + e.ContentDb.LexiconBackfillPending);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20));
+        Assert.False(e.ContentDb.LexiconBackfillPending);
+    }
+
+    /// <summary>
     /// Regression ("Claude Code CHDEV": three words found only in a PV's text while name matches fill the list): the
     /// content result must take a visible row of the launcher, not be appended below the name results.
     /// </summary>

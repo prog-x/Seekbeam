@@ -345,6 +345,8 @@ Index the content of Downloads anyway?</value></data>
   <data name="Launcher_ContentMore" xml:space="preserve"><value> · +{0} by content</value></data>
   <data name="Launcher_ContentPrefix" xml:space="preserve"><value> (words starting this way)</value></data>
   <data name="Deep_MatchPrefix" xml:space="preserve"><value> · content: words matched as word beginnings</value></data>
+  <data name="Launcher_ContentWithin" xml:space="preserve"><value> (inside longer words)</value></data>
+  <data name="Deep_MatchWithin" xml:space="preserve"><value> · content: words found inside longer words</value></data>
   <data name="Deep_MatchSome" xml:space="preserve"><value> · partial results: these documents contain only some of the words</value></data>
   <data name="Tab_Apps" xml:space="preserve"><value>Applications</value></data>
   <data name="Kind_Command" xml:space="preserve"><value>Command</value></data>

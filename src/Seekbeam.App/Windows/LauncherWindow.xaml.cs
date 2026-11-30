@@ -314,7 +314,12 @@ public partial class LauncherWindow : Window
         }
         // Keep the user's selection if they already moved in the list; otherwise the first row.
         Results.SelectedIndex = !atTop && selected != null && _items.Contains(selected) ? _items.IndexOf(selected) : 0;
-        string partial = set.ContentMatch == ContentMatchMode.AllWordsAsPrefixes ? L.T("Launcher_ContentPrefix") : "";
+        string partial = set.ContentMatch switch
+        {
+            ContentMatchMode.AllWordsAsPrefixes => L.T("Launcher_ContentPrefix"),
+            ContentMatchMode.WithinWords => L.T("Launcher_ContentWithin"),
+            _ => "",
+        };
         Status.Text = names.Count == 0
             ? L.F("Launcher_ContentOnly", added) + partial
             : Status.Text + L.F("Launcher_ContentMore", added) + partial;

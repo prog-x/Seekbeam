@@ -17,7 +17,7 @@ By default it indexes your user folder (`C:\Users\<you>`), except `AppData`, `.g
 - Parent folder names count too: `projets alpha notes` finds `…\Projets\Alpha\notes.txt`.
 - Typos are tolerated (`raport`, `rapprot`) when no exact result exists. Approximate results are marked with `≈`. Numbers are never matched approximately.
 - A single letter finds names that start with that letter, or that contain a word starting with it.
-- **Document contents too**: the launcher also lists documents whose indexed content contains every word (or words starting that way), with the passage where they appear. They fill the free rows of the list; when the name results already fill it, they still take its last two rows (with the default 8 rows), and they come before approximate name matches (≈). A PDF whose name contains none of the typed words is therefore found if its text contains them. These results arrive a fraction of a second after the name results, which are never delayed. Not for queries of fewer than 3 characters or restricted with `kind:` / `in:`; `ext:` is honoured. For "some of the words" and the other filters, use the advanced search (`Ctrl+D`).
+- **Document contents too**: the launcher also lists documents whose indexed content contains every word (or words starting that way, or, when nothing else matches, longer words containing them: `202507030934` finds `ITD202507030934`), with the passage where they appear. They fill the free rows of the list; when the name results already fill it, they still take its last two rows (with the default 8 rows), and they come before approximate name matches (≈). A PDF whose name contains none of the typed words is therefore found if its text contains them. These results arrive a fraction of a second after the name results, which are never delayed. Not for queries of fewer than 3 characters or restricted with `kind:` / `in:`; `ext:` is honoured. For "some of the words" and the other filters, use the advanced search (`Ctrl+D`).
 
 **Operators:**
 - `"exact phrase"`: the words must appear together;
@@ -99,7 +99,7 @@ Press `Ctrl+D` in the launcher, or use the **Advanced search** entry in the Star
   - `facture OR devis`: either word;
   - `-brouillon`: excludes a word;
   - `préfixe*`: matches words starting with this prefix.
-- **When nothing matches every word exactly**, the search is relaxed instead of returning nothing: first every word as a word beginning (`code` also finds `codes`), then documents containing only some of the words, ranked by relevance. The status line says which step produced the results ("words matched as word beginnings", "partial results").
+- **When nothing matches every word exactly**, the search is relaxed instead of returning nothing: first every word as a word beginning (`code` also finds `codes`), then every word as a piece of a longer word (`202507030934` or `0703093` finds `ITD202507030934`; pieces of at least 3 letters or digits), then documents containing only some of the words, ranked by relevance. The status line says which step produced the results ("words matched as word beginnings", "words found inside longer words", "partial results").
 - **Filters**: scope (names and/or content), types, location, modification date, size.
 - **Preview**: the right-hand pane previews the indexed text with the search terms highlighted. The preview comes from the index, so the file is not reopened.
 

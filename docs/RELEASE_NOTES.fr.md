@@ -4,6 +4,8 @@
 
 ## Non publié
 
+- **Les morceaux de mots plus longs sont trouvés dans le contenu des documents** (TD-22). `202507030934` trouve désormais un classeur qui contient `ITD202507030934` : l'index plein texte ne connaissait que les mots entiers et les débuts de mots, si bien qu'un numéro ou un code collé à des lettres restait introuvable. Quand ni les mots exacts ni les débuts de mots ne donnent rien, le launcher et la recherche avancée cherchent les mots indexés qui contiennent ce que vous avez tapé (3 caractères ou plus) et l'indiquent (« dans des mots plus longs »). Les requêtes précises ne changent pas. Seule la liste des mots distincts reçoit un petit index trigram, jamais les textes ; un index de contenu existant est mis à niveau sur place (`content.db` v2) et sa liste de mots remplie une fois en arrière-plan quelques secondes après le démarrage, sans rien réextraire.
+
 ## 1.1.0 — 2026-11-26
 
 Seekbeam vous amène désormais à un dossier depuis n'importe quelle boîte Ouvrir / Enregistrer sous et depuis l'Explorateur, comme Listary, et trouve aussi les dossiers situés hors de vos emplacements indexés. Il comprend également les commandes de `Win+R` et vos propres alias, et corrige quatre problèmes de la 1.0.0.

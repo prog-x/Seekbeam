@@ -72,7 +72,7 @@ Prerequisites: Windows 10/11 x64 and the .NET 10 SDK (10.0.4xx). Nothing else is
 
 ```powershell
 dotnet build Seekbeam.sln -c Release
-dotnet test Seekbeam.sln                     # 180+ tests (unit, integration, extractors, immutability)
+dotnet test Seekbeam.sln                     # 300+ tests (unit, integration, extractors, immutability)
 pwsh build/Build-Release.ps1               # self-contained publish + MSI + portable zip in artifacts/installer
 pwsh tools/audit/Run-DynamicAudit.ps1      # dynamic immutability audit (no administrator rights)
 ```

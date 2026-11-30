@@ -11,16 +11,18 @@ namespace Seekbeam.Core.Content;
 public enum DeepScope { NamesAndContent, ContentOnly, NamesOnly }
 
 /// <summary>How the words of a content query must match (see <see cref="DeepSearch.Parse(string, TermMatch)"/>).</summary>
-public enum TermMatch { Exact, Prefix, Any }
+public enum TermMatch { Exact, Prefix, WithinWords, Any }
 
 /// <summary>How far the content query may be relaxed when the strict one finds nothing.</summary>
 public enum ContentRelaxation
 {
     /// <summary>All words, exactly.</summary>
     None,
-    /// <summary>Then all words as prefixes (launcher).</summary>
+    /// <summary>Then all words as prefixes.</summary>
     Prefix,
-    /// <summary>Then any of the words (advanced search; results flagged as partial).</summary>
+    /// <summary>Then all words as prefixes or as pieces of longer words (launcher).</summary>
+    WithinWords,
+    /// <summary>Then pieces of longer words, then any of the words (advanced search; results flagged as partial).</summary>
     PrefixThenAny,
 }
 
@@ -66,13 +68,18 @@ public sealed class DeepSearch
 
     public static DeepQuery Parse(string query) => Parse(query, TermMatch.Exact);
 
+    /// <summary>Most whole words a piece of word is expanded into (<see cref="TermMatch.WithinWords"/>).</summary>
+    public const int MaxWordsPerPiece = 64;
+
     /// <summary>
     /// Parses a query. <paramref name="mode"/> relaxes the content expression: <see cref="TermMatch.Prefix"/> turns
-    /// every plain word of 3+ characters into a prefix (<c>code</c> also finds <c>codes</c>); <see cref="TermMatch.Any"/>
-    /// additionally requires only one of the words instead of all of them (ranked by bm25, which favours documents
-    /// containing more of them). Quoted phrases, explicit prefixes, OR groups and exclusions keep their meaning.
+    /// every plain word of 3+ characters into a prefix (<c>code</c> also finds <c>codes</c>);
+    /// <see cref="TermMatch.WithinWords"/> also accepts the indexed words that contain it, given by
+    /// <paramref name="wordsContaining"/> (<c>202507030934</c> finds <c>IDT202507030934</c>); <see cref="TermMatch.Any"/>
+    /// requires only one of the words instead of all of them (ranked by bm25, which favours documents containing more
+    /// of them). Quoted phrases, explicit prefixes, OR groups and exclusions keep their meaning.
     /// </summary>
-    public static DeepQuery Parse(string query, TermMatch mode)
+    public static DeepQuery Parse(string query, TermMatch mode, Func<string, IReadOnlyList<string>>? wordsContaining = null)
     {
         var fts = new StringBuilder();
         var nameParts = new List<string>();
@@ -93,6 +100,11 @@ public sealed class DeepSearch
             if (clean.Length == 0) continue;
             bool autoPrefix = mode != TermMatch.Exact && !quoted && !neg && clean.Length >= 3;
             string term = "\"" + clean + "\"" + (prefix || autoPrefix ? "*" : "");
+            if (mode == TermMatch.WithinWords && autoPrefix && !prefix && wordsContaining != null)
+            {
+                var within = wordsContaining(clean);
+                if (within.Count > 0) term = "(" + term + " OR " + string.Join(" OR ", within.Select(x => "\"" + x + "\"")) + ")";
+            }
             if (neg) { negatives.Add(term); nameParts.Add("-" + clean); continue; }
             if (or && pending.Count > 0) pending[^1] = "(" + pending[^1] + " OR " + term + ")";
             else pending.Add(term);
@@ -132,6 +144,7 @@ public sealed class DeepSearch
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var dq = Parse(req.Query);
+        Func<string, IReadOnlyList<string>> within = w => _content.WordsContaining(w, MaxWordsPerPiece);
         var scores = new Dictionary<long, (double Score, bool Content)>();
         int k = Math.Clamp(req.MaxResults, 1, 1000);
 
@@ -142,19 +155,24 @@ public sealed class DeepSearch
             var ladder = req.Relaxation switch
             {
                 ContentRelaxation.Prefix => new[] { TermMatch.Exact, TermMatch.Prefix },
-                ContentRelaxation.PrefixThenAny => [TermMatch.Exact, TermMatch.Prefix, TermMatch.Any],
+                ContentRelaxation.WithinWords => [TermMatch.Exact, TermMatch.Prefix, TermMatch.WithinWords],
+                ContentRelaxation.PrefixThenAny => [TermMatch.Exact, TermMatch.Prefix, TermMatch.WithinWords, TermMatch.Any],
                 _ => [TermMatch.Exact],
             };
             List<ContentHit> hits = [];
             string tried = "";
             foreach (var mode in ladder)
             {
-                var attempt = mode == TermMatch.Exact ? dq : Parse(req.Query, mode);
+                var attempt = mode == TermMatch.Exact ? dq : Parse(req.Query, mode, within);
                 if (attempt.FtsExpression == tried || attempt.FtsExpression.Length == 0) continue; // nothing to relax
                 tried = attempt.FtsExpression;
                 hits = _content.Search(attempt.FtsExpression, Math.Max(k * 5, 500));
                 if (hits.Count == 0) { ct.ThrowIfCancellationRequested(); continue; }
-                contentMatch = mode switch { TermMatch.Exact => ContentMatchMode.AllWords, TermMatch.Prefix => ContentMatchMode.AllWordsAsPrefixes, _ => ContentMatchMode.SomeWords };
+                contentMatch = mode switch
+                {
+                    TermMatch.Exact => ContentMatchMode.AllWords, TermMatch.Prefix => ContentMatchMode.AllWordsAsPrefixes,
+                    TermMatch.WithinWords => ContentMatchMode.WithinWords, _ => ContentMatchMode.SomeWords,
+                };
                 break;
             }
             for (int i = 0; i < hits.Count; i++)

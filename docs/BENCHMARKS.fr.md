@@ -129,3 +129,27 @@ Exemples sur ce disque : `prog fil` → `C:\Program Files` ; `prog\micro` → `C
 Les écarts restent dans le bruit de la VM : les contrôles de l'index des dossiers coûtent un test de drapeau par enregistrement, les signaux d'ordre du chemin ne sont calculés que sur la liste courte, et les chaînes `a\b` seulement quand elles sont tapées.
 
 **Vraies boîtes de dialogue** : `tools/Seekbeam.DialogCheck` (36/36, voir [DIALOG_NAVIGATION_CHECK.fr.md](DIALOG_NAVIGATION_CHECK.fr.md)) exécute toute la chaîne, du double Ctrl au-dessus de la boîte jusqu'à la boîte qui affiche le dossier, en 1 s environ par cas, attentes de l'outil comprises ; le launcher apparaît collé sous la boîte.
+
+## 7. Morceaux de mots plus longs dans le contenu (2026-11-30, TD-22)
+
+Même VM, build Release. Deux corpus :
+- **pire cas**, synthétique : 5 000 documents de 300 mots, dont 25 % de numéros et d'identifiants collés à des lettres (`ITD202507030934`), soit 328 894 mots distincts ;
+- **réaliste** : l'index de contenu du corpus disque de 1 M de fichiers (§2) : 6 768 documents, 49 M de caractères, mis à niveau depuis content.db v1.
+
+```powershell
+dotnet run -c Release --project tools/Seekbeam.Bench -- lexicon <dataDir> [docs] [seed]
+dotnet run -c Release --project tools/Seekbeam.Bench -- lexiconfill <copie d'un dossier de données>
+```
+
+| Mesure | Pire cas (synthétique) | Réaliste (corpus de 1 M de fichiers) |
+|---|---|---|
+| Mots distincts listés | 328 894 | 14 155 |
+| Liste de mots sur disque (après `VACUUM`) | 20,3 Mo (≈ 62 octets/mot) | **0,58 Mo (+1,3 % de content.db)** |
+| Indexation du contenu (insertion FTS, sans extraction) | 1,19 ms/doc au lieu de 0,52 (+0,67 ms) | — |
+| Remplissage unique d'un index existant (mise à niveau, arrêt brutal) | 0,6 s | < 0,1 s |
+| Morceau de 3 caractères : p50 / p95 | 0,15 / 3,84 ms | 0,16 / 0,31 ms |
+| Morceau de 4 caractères : p50 / p95 | 0,03 / 0,77 ms | 0,04 / 0,19 ms |
+| Morceau de 6 caractères ou plus : p95 | ≤ 0,40 ms | 0,05 ms |
+| Morceau absent : p95 | 0,17 ms | — |
+
+Historique du coût d'indexation : mots insérés document par document dans la liste et son index trigram, 7,65 ms/doc (+1 126 %) ; index trigram par lots, 5,02 ms/doc ; puis la liste aussi par lots (insertions triées, cache borné des mots récents), 1,19 ms/doc. Découper le texte en mots coûte 0,02 ms/doc. Sur une vraie machine, l'extraction (hors processus) domine : un PDF ou un classeur prend des dizaines de millisecondes.

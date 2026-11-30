@@ -13,7 +13,7 @@ tests/Seekbeam.Core.Tests          unit + integration (real filesystem, watcher,
 tests/Seekbeam.Extraction.Tests    extractors (generated fixtures, malformed files, bombs, fuzzing)
 tests/Seekbeam.Immutability.Tests  IL analysis, SHA-256 integrity tests (including the real Seekbeam.exe killed then restarted)
 tests/Seekbeam.SandboxProbe        test-only exe playing a compromised extractor (SandboxTests prove what each sandbox level blocks)
-tools/Seekbeam.Bench               benchmarks (synthetic, search, index, folderindex)
+tools/Seekbeam.Bench               benchmarks (synthetic, search, index, folderindex, lexicon)
 tools/Seekbeam.DatasetGen          dataset generator, snapshots and integrity comparison
 tools/Seekbeam.FsAudit             independent filesystem change monitor
 tools/Seekbeam.DialogCheck         drives real Open/Save/folder dialogs and Explorer with the shipped "go to folder" code (report: docs/DIALOG_NAVIGATION_CHECK.md)

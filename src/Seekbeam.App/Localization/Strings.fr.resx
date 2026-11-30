@@ -345,6 +345,8 @@ Indexer quand même le contenu de Téléchargements ?</value></data>
   <data name="Launcher_ContentMore" xml:space="preserve"><value> · +{0} par le contenu</value></data>
   <data name="Launcher_ContentPrefix" xml:space="preserve"><value> (mots commençant ainsi)</value></data>
   <data name="Deep_MatchPrefix" xml:space="preserve"><value> · contenu : mots trouvés comme débuts de mots</value></data>
+  <data name="Launcher_ContentWithin" xml:space="preserve"><value> (dans des mots plus longs)</value></data>
+  <data name="Deep_MatchWithin" xml:space="preserve"><value> · contenu : mots trouvés à l&apos;intérieur de mots plus longs</value></data>
   <data name="Deep_MatchSome" xml:space="preserve"><value> · résultats partiels : ces documents ne contiennent qu&apos;une partie des mots</value></data>
   <data name="Tab_Apps" xml:space="preserve"><value>Applications</value></data>
   <data name="Kind_Command" xml:space="preserve"><value>Commande</value></data>

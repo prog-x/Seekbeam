@@ -68,7 +68,7 @@ Emplacement : `%LOCALAPPDATA%\Seekbeam\` (ou `.\Data\` en mode portable si `port
 ```
 config.json            configuration (écriture atomique tmp + replace)
 db\catalog.db          SQLite WAL : roots, entries, name_queue, content_queue, tombstones, apps, usage, errors, meta
-db\content.db          SQLite WAL : content_fts (FTS5 contentless), docs (texte compressé pour extraits)
+db\content.db          SQLite WAL : content_fts (FTS5 contentless), docs (texte compressé pour extraits), lexicon + lexicon_tri (liste des mots)
 index\names-*.seg      segments immuables du Name Index (mmap lecture seule)
 index\manifest.json    liste des segments + révision couverte
 logs\seekbeam-*.log      logs tournants (5 × 5 Mo)
@@ -109,6 +109,7 @@ Le chemin n'est pas stocké par fichier : il est reconstruit via `parent_id` (ca
 
 - `content_fts` : FTS5 `contentless` (`content=''`, `contentless_delete=1`), tokenizer `unicode61 remove_diacritics 2`, `rowid = entry_id`.
 - `docs(entry_id PK, mtime, size, extractor, version, status, chars, text BLOB deflate)` : texte compressé (plafonné, 1 Mo de caractères par défaut) pour les extraits et l'aperçu, sans relire la source.
+- `lexicon(id, term UNIQUE)` + `lexicon_tri` (FTS5 `trigram`, contenu externe, `detail=none`) : les mots distincts des textes (4 à 64 lettres ou chiffres, normalisés comme `unicode61`), pour qu'un morceau de mot puisse être étendu aux mots entiers qui le contiennent (TD-22). Les mots nouveaux sont écrits par lots de 20 000 (triés, liste et index trigram dans une transaction : quand la file du contenu se vide, à la maintenance et à l'arrêt) et cherchés en mémoire d'ici là ; un marqueur `meta.lexicon_backfill` écrit avec le document fait remplir de nouveau la liste depuis `fts5vocab` quelques secondes après le démarrage (tâche de fond, réessayée par la maintenance) après un arrêt brutal, ainsi que pour un index créé avant la v2. Les mots des documents supprimés restent listés (sans effet, vidés par une réindexation complète du contenu).
 - Cycle de vie indépendant du catalogue : suppression ou reconstruction possibles sans toucher au Name Index.
 
 ## 5. Recherche
@@ -130,7 +131,7 @@ Tokens séparés par des espaces, dans n'importe quel ordre, en sous-chaîne. Pr
 Chaque requête porte un `CancellationToken` vérifié entre les blocs. La requête N+1 annule la requête N. Les workers d'indexation cèdent pendant une recherche (`ResourceManager.SearchActive`).
 
 ### 5.4 Recherche approfondie
-Fusion de `NameIndex` (noms et chemins) et de `ContentSearch` (FTS5 MATCH, BM25), avec filtres de type, racine, date et taille. Syntaxe : `AND`/`OR`/`NOT`/`-`, `"phrase"`, `préfixe*`, `NEAR`. Extraits depuis `docs.text`. Aperçu texte avec surlignage.
+Fusion de `NameIndex` (noms et chemins) et de `ContentSearch` (FTS5 MATCH, BM25), avec filtres de type, racine, date et taille. Syntaxe : `AND`/`OR`/`NOT`/`-`, `"phrase"`, `préfixe*`, `NEAR`. Extraits depuis `docs.text`. Aperçu texte avec surlignage. Quand la requête stricte ne trouve rien, elle s'assouplit par étapes, chacune seulement si la précédente n'a rien trouvé : mots comme préfixes ; mots comme morceaux de mots plus longs (`lexicon_tri LIKE '%morceau%'`, au plus 64 mots entiers par morceau, en OR avec le préfixe) ; dans la recherche avancée seulement, au moins un des mots. Le launcher s'arrête avant « au moins un des mots ».
 
 ## 6. Ranking (`Search/Ranking.cs`)
 

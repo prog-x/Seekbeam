@@ -175,7 +175,29 @@ public sealed class SeekbeamEngine : IDisposable
             if (_disposed) return; // closed meanwhile (an exception on a pool thread would end the process)
             try { Usage.RebuildIdMap(); }
             catch (Exception ex) { if (!_disposed) Log.Warn("Engine", "Usage map: " + ex.Message); }
+            // Content index from 1.1 (or words lost in a crash): list its words now, not at the first maintenance,
+            // which waits 2 minutes and skips while the name indexer is busy (then 30 more minutes).
+            FillWordList();
         });
+    }
+
+    /// <summary>
+    /// Lists the words of the content index when it has no word list yet (TD-22): one pass over the full-text
+    /// vocabulary, about 2 s per million distinct words. Until then, pieces of longer words are not found.
+    /// </summary>
+    private void FillWordList()
+    {
+        if (_disposed || !ContentDb.LexiconBackfillPending) return;
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            ContentDb.BackfillLexicon();
+            Log.Info("Content", $"Word list filled from the existing index: {ContentDb.LexiconCount():N0} words in {sw.ElapsedMilliseconds} ms");
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or ObjectDisposedException or InvalidOperationException)
+        {
+            if (!_disposed) Log.Warn("Content", "Word list: " + ex.Message);
+        }
     }
 
     private void ApplyProfile(ResourceProfile p)
@@ -401,6 +423,8 @@ public sealed class SeekbeamEngine : IDisposable
     private void OnQueueDrained()
     {
         if (_disposed || Indexer.Stats().QueueLength > 0 || (ContentIndexer?.Stats().QueueLength ?? 0) > 0) return;
+        // Write the words waiting for their batch (content index word list, TD-22) while the machine is quiet.
+        try { ContentDb.FlushWordList(); } catch (Microsoft.Data.Sqlite.SqliteException ex) { Log.Warn("Content", "Word list: " + ex.Message); }
         // A census taken while work was still pending is out of date as soon as the queues drain: refresh it promptly.
         var last = LastContentCoverage;
         var age = DateTime.UtcNow - (last?.ComputedUtc ?? DateTime.MinValue);
@@ -413,8 +437,8 @@ public sealed class SeekbeamEngine : IDisposable
     }
 
     /// <summary>
-    /// Content results for the launcher, shown under the name results: all words, then all words as prefixes (never
-    /// "some words", which would be noise in a launcher). Null when the query does not lend itself to a content
+    /// Content results for the launcher, shown under the name results: all words, then all words as prefixes, then as
+    /// pieces of longer words (never "some words", which would be noise in a launcher). Null when the query does not lend itself to a content
     /// search: too short, or restricted to folders/applications/a folder name (<c>kind:</c>, <c>in:</c>).
     /// <c>ext:</c> filters are honoured.
     /// </summary>
@@ -430,7 +454,7 @@ public sealed class SeekbeamEngine : IDisposable
         if (text.Count(char.IsLetterOrDigit) < 3) return null; // one or two characters: far too many documents, no value
         return DeepSearch.Search(new DeepSearchRequest
         {
-            Query = text, Scope = DeepScope.ContentOnly, Extensions = exts, MaxResults = max, Relaxation = ContentRelaxation.Prefix,
+            Query = text, Scope = DeepScope.ContentOnly, Extensions = exts, MaxResults = max, Relaxation = ContentRelaxation.WithinWords,
         }, ct);
     }
 
@@ -446,6 +470,7 @@ public sealed class SeekbeamEngine : IDisposable
     {
         try
         {
+            FillWordList(); // retry if the fill at startup failed; independent of the name indexer
             if (Indexer.Stats().Busy) return;
             var cfg = Config.Current;
             // Periodic reconciliation (corrects events missed by watchers).
@@ -457,6 +482,7 @@ public sealed class SeekbeamEngine : IDisposable
                     || DateTime.UtcNow - walked > TimeSpan.FromHours(cfg.FolderIndex.ReconcileIntervalHours)))
                 Indexer.Post(new ReconcileFolderIndexCommand(QueuePriority.Maintenance));
             ContentDb.DeleteOrphans(id => Entries.Get(id) != null, 2000);
+            ContentDb.FlushWordList();
             Catalog.Checkpoint();
             Usage.RebuildIdMap();
         }

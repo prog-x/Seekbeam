@@ -346,6 +346,8 @@ Den Inhalt von „Downloads“ trotzdem indizieren?</value></data>
   <data name="Launcher_ContentMore" xml:space="preserve"><value> · +{0} über den Inhalt</value></data>
   <data name="Launcher_ContentPrefix" xml:space="preserve"><value> (Wörter, die so beginnen)</value></data>
   <data name="Deep_MatchPrefix" xml:space="preserve"><value> · Inhalt: Wörter als Wortanfänge gefunden</value></data>
+  <data name="Launcher_ContentWithin" xml:space="preserve"><value> (in längeren Wörtern)</value></data>
+  <data name="Deep_MatchWithin" xml:space="preserve"><value> · Inhalt: Wörter innerhalb längerer Wörter gefunden</value></data>
   <data name="Deep_MatchSome" xml:space="preserve"><value> · Teilergebnisse: Diese Dokumente enthalten nur einige der Wörter</value></data>
   <data name="Tab_Apps" xml:space="preserve"><value>Anwendungen</value></data>
   <data name="Kind_Command" xml:space="preserve"><value>Befehl</value></data>

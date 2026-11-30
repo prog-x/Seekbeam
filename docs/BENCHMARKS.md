@@ -129,3 +129,27 @@ Examples on that drive: `prog fil` → `C:\Program Files`; `prog\micro` → `C:\
 The differences are within the noise of the VM: the folder-index checks cost one flag test per record, the path-order signals are computed on the short list only, and `a\b` chains only when typed.
 
 **Real dialogs**: `tools/Seekbeam.DialogCheck` (36/36, see [DIALOG_NAVIGATION_CHECK.md](DIALOG_NAVIGATION_CHECK.md)) runs the whole chain, from double Ctrl over the dialog to the dialog showing the folder, in about 1 s per case including its own waits; the launcher appears glued under the dialog.
+
+## 7. Pieces of longer words in contents (2026-11-30, TD-22)
+
+Same VM, Release build. Two corpora:
+- **worst case**, synthetic: 5,000 documents of 300 words, 25 % of them numbers and identifiers glued to letters (`ITD202507030934`), so 328,894 distinct words;
+- **realistic**: the content index of the 1M-file disk corpus (§2): 6,768 documents, 49 M characters, upgraded from content.db v1.
+
+```powershell
+dotnet run -c Release --project tools/Seekbeam.Bench -- lexicon <dataDir> [docs] [seed]
+dotnet run -c Release --project tools/Seekbeam.Bench -- lexiconfill <copy of a data folder>
+```
+
+| Measure | Worst case (synthetic) | Realistic (1M-file corpus) |
+|---|---|---|
+| Distinct words listed | 328,894 | 14,155 |
+| Word list on disk (after `VACUUM`) | 20.3 MB (≈ 62 bytes/word) | **0.58 MB (+1.3 % of content.db)** |
+| Content indexing (FTS insert, without extraction) | 1.19 ms/doc instead of 0.52 (+0.67 ms) | — |
+| One-time fill of an existing index (upgrade, crash) | 0.6 s | < 0.1 s |
+| Piece of 3 characters: p50 / p95 | 0.15 / 3.84 ms | 0.16 / 0.31 ms |
+| Piece of 4 characters: p50 / p95 | 0.03 / 0.77 ms | 0.04 / 0.19 ms |
+| Piece of 6+ characters: p95 | ≤ 0.40 ms | 0.05 ms |
+| Absent piece: p95 | 0.17 ms | — |
+
+History of the indexing cost: words inserted document by document into the word list and its trigram index, 7.65 ms/doc (+1,126 %); trigram index in batches, 5.02 ms/doc; then the word list in batches too (sorted inserts, bounded cache of recent words), 1.19 ms/doc. Splitting the text into words costs 0.02 ms/doc. On a real machine extraction (out of process) dominates: a PDF or a spreadsheet takes tens of milliseconds.

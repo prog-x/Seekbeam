@@ -68,7 +68,7 @@ Location: `%LOCALAPPDATA%\Seekbeam\` (or `.\Data\` in portable mode, if `portabl
 ```
 config.json            configuration (atomic write: tmp + replace)
 db\catalog.db          SQLite WAL: roots, entries, name_queue, content_queue, tombstones, apps, usage, errors, meta
-db\content.db          SQLite WAL: content_fts (FTS5 contentless), docs (compressed text for snippets)
+db\content.db          SQLite WAL: content_fts (FTS5 contentless), docs (compressed text for snippets), lexicon + lexicon_tri (word list)
 index\names-*.seg      immutable Name Index segments (read-only mmap)
 index\manifest.json    list of segments + covered revision
 logs\seekbeam-*.log      rotating logs (5 × 5 MB)
@@ -109,6 +109,7 @@ The path is not stored per file: it is rebuilt through `parent_id` (LRU cache of
 
 - `content_fts`: FTS5 `contentless` (`content=''`, `contentless_delete=1`), tokenizer `unicode61 remove_diacritics 2`, `rowid = entry_id`.
 - `docs(entry_id PK, mtime, size, extractor, version, status, chars, text BLOB deflate)`: compressed text (capped, 1 M characters by default) for snippets and preview, without rereading the source.
+- `lexicon(id, term UNIQUE)` + `lexicon_tri` (FTS5 `trigram`, external content, `detail=none`): the distinct words of the texts (4 to 64 letters or digits, folded like `unicode61`), so that a piece of a word can be expanded into the whole words containing it (TD-22). New words are written in batches of 20,000 (sorted, word list and trigram index in one transaction: when the content queue drains, at maintenance and shutdown) and searched in memory until then; a `meta.lexicon_backfill` marker written with the document makes Seekbeam refill the list from `fts5vocab` a few seconds after startup (background task, retried by maintenance) after a crash, and for an index built before v2. Words of deleted documents stay listed (harmless, emptied by a full content reindex).
 - Lifecycle independent of the catalog: it can be deleted or rebuilt without touching the Name Index.
 
 ## 5. Search
@@ -130,7 +131,7 @@ Space-separated tokens, in any order, matched as substrings. Prefixes: `ext:pdf,
 Each query carries a `CancellationToken` checked between blocks. Query N+1 cancels query N. Indexing workers yield during a search (`ResourceManager.SearchActive`).
 
 ### 5.4 Deep search
-Merges `NameIndex` (names and paths) with `ContentSearch` (FTS5 MATCH, BM25), with filters on type, root, date and size. Syntax: `AND`/`OR`/`NOT`/`-`, `"phrase"`, `prefix*`, `NEAR`. Snippets come from `docs.text`. Text preview with highlighting.
+Merges `NameIndex` (names and paths) with `ContentSearch` (FTS5 MATCH, BM25), with filters on type, root, date and size. Syntax: `AND`/`OR`/`NOT`/`-`, `"phrase"`, `prefix*`, `NEAR`. Snippets come from `docs.text`. Text preview with highlighting. When the strict query finds nothing, it is relaxed step by step, each step only if the previous found nothing: words as prefixes; words as pieces of longer words (`lexicon_tri LIKE '%piece%'`, at most 64 whole words per piece, OR-ed with the prefix); in the advanced search only, any of the words. The launcher stops before "any of the words".
 
 ## 6. Ranking (`Search/Ranking.cs`)
 

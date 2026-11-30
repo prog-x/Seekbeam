@@ -16,6 +16,11 @@ public sealed record ContentHit(long EntryId, double Rank);
 /// <summary>
 /// content.db: FTS5 contentless index (unicode61, diacritics removed) + compressed extracted text for snippets/preview.
 /// Independent lifecycle from the catalog (can be deleted and rebuilt alone).
+/// <para>
+/// The <c>lexicon</c> table lists the distinct words of the indexed texts, with a trigram index (<c>lexicon_tri</c>) so
+/// that a piece of a word (<c>202507030934</c> in <c>IDT202507030934</c>) can be expanded into the whole words that
+/// contain it (<see cref="WordsContaining"/>). Only the word list is trigram-indexed, never the texts (TD-22).
+/// </para>
 /// </summary>
 public sealed class ContentDb : IDisposable
 {
@@ -25,6 +30,8 @@ public sealed class ContentDb : IDisposable
     private readonly object _lock = new();
     private readonly System.Collections.Concurrent.ConcurrentBag<SqliteConnection> _readers = new();
     public bool StoreText { get; set; } = true;
+    /// <summary>Adds each document's words to the word list (always on in the app; off only to measure its cost).</summary>
+    public bool ListWords { get; set; } = true;
 
     public ContentDb(SeekbeamStorage storage)
     {
@@ -40,7 +47,199 @@ public sealed class ContentDb : IDisposable
                   version INTEGER NOT NULL, status INTEGER NOT NULL, chars INTEGER NOT NULL, error TEXT, indexed_at INTEGER NOT NULL, text BLOB);
                 PRAGMA user_version=1;
                 """);
+            v = 1;
         }
+        if (v == 1)
+        {
+            // v2: word list + trigram index. Filled from the existing index by BackfillLexicon (background task after startup), not here:
+            // reading the whole FTS vocabulary can take a while on a large index.
+            CatalogDb.Exec(_w, """
+                CREATE TABLE IF NOT EXISTS lexicon(id INTEGER PRIMARY KEY, term TEXT NOT NULL UNIQUE);
+                CREATE VIRTUAL TABLE IF NOT EXISTS lexicon_tri USING fts5(term, content='lexicon', content_rowid='id', tokenize='trigram', detail='none');
+                CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
+                INSERT OR REPLACE INTO meta(key, value) SELECT 'lexicon_backfill', 'v1' WHERE EXISTS(SELECT 1 FROM docs);
+                PRAGMA user_version=2;
+                """);
+        }
+        _backfillNeeded = CatalogDb.Scalar<long>(_w, "SELECT COUNT(*) FROM meta WHERE key='lexicon_backfill'") > 0;
+    }
+
+    /// <summary>
+    /// New words are listed in batches (<see cref="FlushWordList"/>): inserting them document by document made content
+    /// indexing several times slower (random inserts into the unique index and the trigram index on every commit).
+    /// Until their batch is written they wait in <see cref="_pendingWords"/>, where searches look too. A batch not
+    /// written before a crash is not lost: the <c>lexicon_backfill</c> marker, set as soon as words wait, makes
+    /// Seekbeam list the whole vocabulary of the full-text index again at the next startup (<see cref="BackfillLexicon"/>).
+    /// </summary>
+    public const int WordBatch = 20_000;
+    private readonly HashSet<string> _pendingWords = new(StringComparer.Ordinal);
+    private readonly object _pendingLock = new();
+    /// <summary>Words known to be listed, so that the common words of every document cost nothing (bounded, ~3 MB).</summary>
+    private readonly HashSet<string> _recentWords = new(StringComparer.Ordinal);
+    private const int RecentWordsMax = 50_000;
+    private bool _markerWritten;
+    private volatile bool _backfillNeeded;
+
+    /// <summary>Words shorter than this are not listed: a piece of 3+ characters strictly inside them is impossible.</summary>
+    public const int LexiconMinLength = 4;
+    /// <summary>Longer "words" are mostly encoded data (base64, hashes): not listed.</summary>
+    public const int LexiconMaxLength = 64;
+
+    /// <summary>
+    /// True when the word list must be filled from the full-text index: an index built before the word list existed
+    /// (content.db v1), or a batch of words lost in a crash.
+    /// </summary>
+    public bool LexiconBackfillPending => _backfillNeeded;
+
+    /// <summary>
+    /// Fills the word list from the full-text index (one pass over its vocabulary, about 2 s per million words).
+    /// Runs on a background task a few seconds after startup (retried by maintenance), only when <see cref="LexiconBackfillPending"/>.
+    /// </summary>
+    public void BackfillLexicon()
+    {
+        if (!_backfillNeeded) return;
+        lock (_lock)
+        {
+            if (!_backfillNeeded) return; // filled by a concurrent call meanwhile
+            FlushWordListLocked();
+            CatalogDb.Exec(_w, $"""
+                CREATE VIRTUAL TABLE IF NOT EXISTS temp.content_vocab USING fts5vocab(main, content_fts, row);
+                BEGIN;
+                INSERT OR IGNORE INTO lexicon(term) SELECT term FROM temp.content_vocab WHERE length(term) BETWEEN {LexiconMinLength} AND {LexiconMaxLength};
+                INSERT INTO lexicon_tri(lexicon_tri) VALUES('rebuild');
+                DELETE FROM meta WHERE key='lexicon_backfill';
+                COMMIT;
+                DROP TABLE temp.content_vocab;
+                """);
+            _backfillNeeded = false;
+            _markerWritten = false;
+        }
+    }
+
+    /// <summary>Writes the waiting words to the word list and its trigram index (one transaction, sorted inserts).</summary>
+    public void FlushWordList()
+    {
+        lock (_lock) FlushWordListLocked();
+    }
+
+    private void FlushWordListLocked()
+    {
+        string[] batch;
+        lock (_pendingLock) batch = [.. _pendingWords];
+        if (batch.Length == 0)
+        {
+            if (_markerWritten && !_backfillNeeded) { CatalogDb.Exec(_w, "DELETE FROM meta WHERE key='lexicon_backfill'"); _markerWritten = false; }
+            return;
+        }
+        Array.Sort(batch, StringComparer.Ordinal); // neighbouring keys: far fewer B-tree pages touched
+        using (var tx = _w.BeginTransaction())
+        {
+            long before = CatalogDb.Scalar<long>(_w, "SELECT IFNULL(MAX(id), 0) FROM lexicon");
+            using (var ins = _w.CreateCommand())
+            {
+                ins.Transaction = tx;
+                ins.CommandText = "INSERT OR IGNORE INTO lexicon(term) VALUES($t)";
+                var pt = ins.Parameters.Add("$t", SqliteType.Text);
+                foreach (var w in batch) { pt.Value = w; ins.ExecuteNonQuery(); }
+            }
+            using (var tri = _w.CreateCommand())
+            {
+                tri.Transaction = tx;
+                tri.CommandText = "INSERT INTO lexicon_tri(rowid, term) SELECT id, term FROM lexicon WHERE id > $before"
+                                  + (_backfillNeeded ? "" : "; DELETE FROM meta WHERE key='lexicon_backfill'");
+                tri.Parameters.AddWithValue("$before", before);
+                tri.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        if (!_backfillNeeded) _markerWritten = false;
+        lock (_pendingLock) foreach (var w in batch) _pendingWords.Remove(w);
+        if (_recentWords.Count + batch.Length > RecentWordsMax) _recentWords.Clear();
+        foreach (var w in batch.Length > RecentWordsMax ? batch[..RecentWordsMax] : batch) _recentWords.Add(w);
+    }
+
+    /// <summary>
+    /// The distinct words of a text, as the full-text index sees them (letters and digits, lower case, without
+    /// diacritics), limited to the lengths kept in the word list.
+    /// </summary>
+    public static HashSet<string> LexiconWords(string text)
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        var sb = new StringBuilder(LexiconMaxLength + 8);
+        bool tooLong = false;
+        foreach (char ch in text)
+        {
+            if (!char.IsLetterOrDigit(ch))
+            {
+                if (!tooLong && sb.Length >= LexiconMinLength) words.Add(sb.ToString());
+                sb.Clear(); tooLong = false;
+                continue;
+            }
+            if (tooLong) continue;
+            AppendFolded(sb, ch);
+            if (sb.Length > LexiconMaxLength) tooLong = true;
+        }
+        if (!tooLong && sb.Length >= LexiconMinLength) words.Add(sb.ToString());
+        return words;
+    }
+
+    /// <summary>Lower case without diacritics (the folding of the unicode61 tokenizer with remove_diacritics).</summary>
+    public static string FoldWord(string word)
+    {
+        var sb = new StringBuilder(word.Length);
+        foreach (char ch in word) AppendFolded(sb, ch);
+        return sb.ToString();
+    }
+
+    private static void AppendFolded(StringBuilder sb, char ch)
+    {
+        if (ch < 128) { sb.Append(char.ToLowerInvariant(ch)); return; }
+        foreach (char c in ch.ToString().Normalize(NormalizationForm.FormD))
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                sb.Append(char.ToLowerInvariant(c));
+    }
+
+    /// <summary>
+    /// Whole words of the indexed texts that contain <paramref name="piece"/> (3+ letters or digits) but do not start
+    /// with it (the prefix query already finds those), shortest first: <c>202507030934</c> gives <c>idt202507030934</c>. At most <paramref name="max"/> words, chosen among the
+    /// first <paramref name="scan"/> candidates of the trigram index (bounded cost for very common pieces).
+    /// </summary>
+    public List<string> WordsContaining(string piece, int max = 64, int scan = 2000)
+    {
+        string p = FoldWord(piece);
+        var res = new List<string>();
+        if (p.Length < 3 || !p.All(char.IsLetterOrDigit)) return res;
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var con = RentReader();
+        try
+        {
+            // 1) The trigram index answers LIKE '%piece%' (detail=none rejects trigram phrases in MATCH). The piece holds
+            //    only letters and digits, so it has no LIKE wildcard to escape.
+            using (var cmd = con.CreateCommand())
+            {
+                cmd.CommandText = "SELECT term FROM lexicon_tri WHERE term LIKE $q LIMIT $scan";
+                cmd.Parameters.AddWithValue("$q", "%" + p + "%");
+                cmd.Parameters.AddWithValue("$scan", scan);
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) found.Add(r.GetString(0));
+            }
+        }
+        catch (SqliteException ex) { Log.Debug("Content", "Lexicon query rejected: " + ex.Message); }
+        finally { ReturnReader(con); }
+        // 2) Words waiting for their batch (at most WordBatch, in memory).
+        lock (_pendingLock)
+            foreach (var w in _pendingWords)
+                if (w.Contains(p, StringComparison.Ordinal)) found.Add(w);
+        // Words starting with the piece are left out: the prefix query already finds them.
+        res.AddRange(found.Where(t => !t.StartsWith(p, StringComparison.Ordinal))
+                          .OrderBy(t => t.Length).ThenBy(t => t, StringComparer.Ordinal).Take(max));
+        return res;
+    }
+
+    /// <summary>Number of distinct words listed (dashboard, benchmarks).</summary>
+    public long LexiconCount()
+    {
+        lock (_lock) return CatalogDb.Scalar<long>(_w, "SELECT COUNT(*) FROM lexicon");
     }
 
     public SqliteConnection RentReader()
@@ -72,6 +271,7 @@ public sealed class ContentDb : IDisposable
     public void Upsert(long entryId, long mtime, long size, string extractor, int version, ContentStatus status, string text, string? error)
     {
         byte[]? blob = StoreText && text.Length > 0 ? Compress(text) : null;
+        var words = ListWords && text.Length > 0 ? LexiconWords(text) : null; // outside the lock: tokenizing a long text takes time
         lock (_lock)
         {
             using var tx = _w.BeginTransaction();
@@ -91,6 +291,15 @@ public sealed class ContentDb : IDisposable
                 ins.Parameters.AddWithValue("$b", text);
                 ins.ExecuteNonQuery();
             }
+            // Words not known to be listed yet wait for the next batch; the marker records that some may be lost on a crash.
+            List<string>? fresh = words?.Where(w => !_recentWords.Contains(w)).ToList();
+            if (fresh is { Count: > 0 } && !_markerWritten)
+            {
+                using var mark = _w.CreateCommand();
+                mark.Transaction = tx;
+                mark.CommandText = "INSERT OR REPLACE INTO meta(key, value) VALUES('lexicon_backfill', 'words')";
+                mark.ExecuteNonQuery();
+            }
             using (var up = _w.CreateCommand())
             {
                 up.Transaction = tx;
@@ -108,6 +317,13 @@ public sealed class ContentDb : IDisposable
                 up.ExecuteNonQuery();
             }
             tx.Commit();
+            if (fresh is { Count: > 0 })
+            {
+                _markerWritten = true;
+                int waiting;
+                lock (_pendingLock) { foreach (var w in fresh) _pendingWords.Add(w); waiting = _pendingWords.Count; }
+                if (waiting >= WordBatch) FlushWordListLocked();
+            }
         }
     }
 
@@ -127,7 +343,17 @@ public sealed class ContentDb : IDisposable
 
     public void DeleteAll()
     {
-        lock (_lock) CatalogDb.Exec(_w, "DELETE FROM content_fts; DELETE FROM docs; INSERT INTO content_fts(content_fts) VALUES('optimize');");
+        lock (_lock)
+        {
+            CatalogDb.Exec(_w, """
+            DELETE FROM content_fts; DELETE FROM docs; INSERT INTO content_fts(content_fts) VALUES('optimize');
+            INSERT INTO lexicon_tri(lexicon_tri) VALUES('delete-all'); DELETE FROM lexicon; DELETE FROM meta WHERE key='lexicon_backfill';
+            """);
+            lock (_pendingLock) _pendingWords.Clear();
+            _recentWords.Clear();
+            _markerWritten = false;
+            _backfillNeeded = false;
+        }
     }
 
     /// <summary>Full-text search (FTS5 MATCH expression), best BM25 first.</summary>
@@ -195,7 +421,11 @@ public sealed class ContentDb : IDisposable
 
     public void Optimize()
     {
-        lock (_lock) CatalogDb.Exec(_w, "INSERT INTO content_fts(content_fts) VALUES('optimize'); PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);");
+        lock (_lock)
+        {
+            FlushWordListLocked();
+            CatalogDb.Exec(_w, "INSERT INTO content_fts(content_fts) VALUES('optimize'); INSERT INTO lexicon_tri(lexicon_tri) VALUES('optimize'); PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);");
+        }
     }
 
     public long FileSizeBytes() => _storage.FileSize(Path.Combine("db", FileName)) + _storage.FileSize(Path.Combine("db", FileName + "-wal"));
@@ -220,7 +450,7 @@ public sealed class ContentDb : IDisposable
 
     public void Dispose()
     {
-        try { lock (_lock) CatalogDb.Exec(_w, "PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);"); } catch (SqliteException) { }
+        try { lock (_lock) { FlushWordListLocked(); CatalogDb.Exec(_w, "PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);"); } } catch (SqliteException) { }
         while (_readers.TryTake(out var r)) r.Dispose();
         _w.Dispose();
     }
