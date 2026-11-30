@@ -48,7 +48,8 @@ public sealed class ContentEndToEndTests : IDisposable
         return _engine;
     }
 
-    private static bool WaitFor(Func<bool> cond, int ms = 30_000)
+    // Generous: the release workflow runs every test assembly at once on a shared runner (a met condition returns at once).
+    private static bool WaitFor(Func<bool> cond, int ms = 60_000)
     {
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < ms) { if (cond()) return true; Thread.Sleep(100); }
