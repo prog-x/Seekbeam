@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Fix: dark mode.** With Windows (or Seekbeam) in dark mode, the settings, dashboard and advanced search windows were mostly unreadable: light text on the light background of tabs, lists, drop-down lists, buttons, text boxes, column headers, menus and tooltips. Every standard control is now drawn in the dark theme; the light theme is unchanged. With the theme set to **System**, Seekbeam also follows a light/dark switch made in Windows while it is running.
+
 - **Fix: Explorer tabs.** When an Explorer window has several tabs (Windows 11), "go to folder" (Ctrl twice over the window) now opens the folder in the tab you are looking at, no longer in the window's first tab; `Ctrl+G` (Quick Switch) and the list of open folders also take the tab shown. Every tab window reports itself visible, so the tab shown is now recognised as the window's first tab in z-order. Checked on a real two-tab window ([DIALOG_NAVIGATION_CHECK.md](DIALOG_NAVIGATION_CHECK.md)).
 
 ## 1.1.1 — 2026-11-30

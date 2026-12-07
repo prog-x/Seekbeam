@@ -4,6 +4,8 @@
 
 ## Non publié
 
+- **Correction : mode sombre.** Avec Windows (ou Seekbeam) en mode sombre, les fenêtres des paramètres, du tableau de bord et de la recherche avancée étaient en bonne partie illisibles : texte clair sur le fond clair des onglets, listes, listes déroulantes, boutons, zones de saisie, en-têtes de colonnes, menus et infobulles. Tous les contrôles standards sont désormais dessinés dans le thème sombre ; le thème clair est inchangé. Avec le thème **Système**, Seekbeam suit aussi un passage clair/sombre fait dans Windows pendant qu'il tourne.
+
 - **Correction : onglets de l'Explorateur.** Quand une fenêtre de l'Explorateur a plusieurs onglets (Windows 11), « aller au dossier » (deux fois Ctrl au-dessus de la fenêtre) ouvre désormais le dossier dans l'onglet que vous regardez, et non plus dans le premier onglet de la fenêtre ; `Ctrl+G` (Quick Switch) et la liste des dossiers ouverts retiennent aussi l'onglet affiché. Toutes les fenêtres d'onglet se déclarent visibles : l'onglet affiché est désormais reconnu comme le premier onglet de la fenêtre dans l'ordre Z. Vérifié sur une vraie fenêtre à deux onglets ([DIALOG_NAVIGATION_CHECK.fr.md](DIALOG_NAVIGATION_CHECK.fr.md)).
 
 ## 1.1.1 — 2026-11-30

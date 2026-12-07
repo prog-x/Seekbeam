@@ -8,9 +8,16 @@ using Microsoft.Win32;
 
 namespace Seekbeam.App.Services;
 
-/// <summary>Theme (light/dark, follows Windows by default) and DWM window styling.</summary>
+/// <summary>
+/// Theme (light/dark, follows Windows by default, also while running) and DWM window styling. Dark mode recolours the
+/// theme brushes and merges Themes/DarkControls.xaml, which redraws the standard controls; light mode keeps their Windows look.
+/// </summary>
 public static class Theme
 {
+    private static ResourceDictionary? _darkControls;
+    private static ThemeMode _mode;
+    private static bool _followingWindows;
+
     public static bool IsDark(ThemeMode mode)
     {
         if (mode == ThemeMode.Dark) return true;
@@ -41,6 +48,58 @@ public static class Theme
             Set("InputBrush", "#FFFFFFFF"); Set("OkBrush", "#FF1E8E3E"); Set("WarnBrush", "#FFC07800");
         }
         r["IsDarkTheme"] = dark;
+        var merged = r.MergedDictionaries;
+        if (dark)
+        {
+            try
+            {
+                _darkControls ??= LoadDarkControls();
+                if (!merged.Contains(_darkControls)) merged.Add(_darkControls);
+            }
+            catch (Exception ex) // never block startup over a style: the dark brushes alone still apply
+            {
+                Seekbeam.Core.Diagnostics.Log.Error("Theme", "Dark control styles: " + (ex.InnerException ?? ex).ToString());
+            }
+        }
+        else if (_darkControls != null) merged.Remove(_darkControls);
+        // Windows already shown keep their title bar colour otherwise.
+        foreach (Window w in Application.Current.Windows)
+            if (new WindowInteropHelper(w).Handle != IntPtr.Zero) StyleWindow(w, dark);
+        _mode = mode;
+        if (!_followingWindows)
+        {
+            _followingWindows = true;
+            SystemEvents.UserPreferenceChanged += (_, e) =>
+            {
+                // Light/dark switch in Windows Settings (Personalisation › Colours) arrives as a General preference change.
+                if (e.Category == UserPreferenceCategory.General && _mode == ThemeMode.System)
+                    Application.Current?.Dispatcher.BeginInvoke(() => { if (IsDark(ThemeMode.System) != (bool)Application.Current.Resources["IsDarkTheme"]) Apply(ThemeMode.System); });
+            };
+        }
+    }
+
+    /// <summary>
+    /// Themes/DarkControls.xaml, plus the system colours still used by the Windows templates (focus rectangle, scroll-bar
+    /// corner, text selection…), set next to the theme brushes of <see cref="Apply"/>.
+    /// </summary>
+    private static ResourceDictionary LoadDarkControls()
+    {
+        var d = new ResourceDictionary { Source = new Uri("/Seekbeam;component/Themes/DarkControls.xaml", UriKind.Relative) };
+        void Sys(ResourceKey key, string color) => d[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        Sys(SystemColors.ControlBrushKey, "#FF202124");
+        Sys(SystemColors.WindowBrushKey, "#FF2B2C30");
+        Sys(SystemColors.ControlTextBrushKey, "#FFF1F1F3");
+        Sys(SystemColors.WindowTextBrushKey, "#FFF1F1F3");
+        Sys(SystemColors.GrayTextBrushKey, "#FF9AA0A6");
+        Sys(SystemColors.HighlightBrushKey, "#FF3B6FD8");
+        Sys(SystemColors.HighlightTextBrushKey, "#FFFFFFFF");
+        Sys(SystemColors.InactiveSelectionHighlightBrushKey, "#FF33415C");
+        Sys(SystemColors.InactiveSelectionHighlightTextBrushKey, "#FFF1F1F3");
+        Sys(SystemColors.InfoBrushKey, "#FF2B2C30");
+        Sys(SystemColors.InfoTextBrushKey, "#FFF1F1F3");
+        Sys(SystemColors.MenuBrushKey, "#FF2B2C30");
+        Sys(SystemColors.MenuTextBrushKey, "#FFF1F1F3");
+        return d;
     }
 
     /// <summary>Rounded corners (Windows 11) and dark title bar for a window.</summary>
