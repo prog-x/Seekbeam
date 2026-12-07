@@ -8,7 +8,7 @@ La façon dont Seekbeam pilote les boîtes Ouvrir, Enregistrer sous et de choix 
 
 1. Il crée une petite arborescence de test dans `%TEMP%` et en prend l'empreinte (noms, tailles, SHA-256).
 2. Pour chaque sorte de boîte (Ouvrir, Enregistrer sous, sélecteur de dossier, ancienne arborescence), il ouvre une vraie boîte, vérifie que Seekbeam la reconnaît, la pilote (dossier choisi, fichier choisi, dossier qui n'existe plus, focus dans la liste de fichiers comme avec la saisie directe), alimente le routeur clavier (lettre dans la liste, lettre dans la zone « Nom du fichier », Ctrl+G), relit la barre d'adresse et la zone du nom, puis **ferme la boîte par Annuler** et contrôle son résultat : il doit être Annuler, jamais OK.
-3. Il ouvre une fenêtre de l'Explorateur, liste les dossiers ouverts (Quick Switch), fait naviguer cette fenêtre et y sélectionne un fichier.
+3. Il ouvre une fenêtre de l'Explorateur, liste les dossiers ouverts (Quick Switch), fait naviguer cette fenêtre et y sélectionne un fichier ; puis il ouvre un deuxième onglet (Windows 11) et vérifie que la navigation va dans l'onglet affiché, pas dans le premier.
 4. Avec `--app <Seekbeam.exe>` : il démarre la vraie application avec un profil isolé, appuie deux fois sur Ctrl au-dessus de la boîte, tape des bribes de chemin, puis un chemin absolu, puis utilise une boîte Enregistrer sous, chaque fois avec Entrée.
 5. Il reprend l'empreinte de l'arborescence de test : rien ne doit avoir changé.
 
@@ -25,9 +25,9 @@ Le code de sortie vaut 0 seulement si toutes les vérifications réussissent.
 
 Tableau généré par l'outil (libellés en anglais ; « Adresse » est le texte de la barre d'adresse de Windows en français).
 
-Run: 2026-11-26 17:10 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR · 17,1 s
+Run: 2026-12-05 08:55 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR · 17,8 s
 
-**36/36 checks passed.**
+**38/38 checks passed.**
 
 | Scenario | Check | Result | Detail |
 |---|---|---|---|
@@ -59,6 +59,8 @@ Run: 2026-11-26 17:10 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR �
 | Explorer window | not taken over for direct typing | ✅ pass |  |
 | Explorer window | navigate the same window (and select the file) | ✅ pass | navigated=True; now in %TEMP%\…\Beta\Rapports |
 | Explorer window | Quick Switch target = front-most Explorer folder | ✅ pass | %TEMP%\…\Beta\Rapports |
+| Explorer window | second tab: navigate the tab shown, leave the first tab alone | ✅ pass | *%TEMP%\…\Alpha Projets; %TEMP%\…\Beta\Rapports |
+| Explorer window | second tab: Quick Switch target = the tab shown | ✅ pass | %TEMP%\…\Alpha Projets |
 | End to end (Seekbeam.exe) | double Ctrl over the dialog opens the launcher | ✅ pass |  |
 | End to end (Seekbeam.exe) | launcher glued under the dialog | ✅ pass |  |
 | End to end (Seekbeam.exe) | path fragments + Enter: the dialog goes to the folder | ✅ pass | Adresse : %TEMP%\…\Beta\Rapports |

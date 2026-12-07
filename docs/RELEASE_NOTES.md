@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Fix: Explorer tabs.** When an Explorer window has several tabs (Windows 11), "go to folder" (Ctrl twice over the window) now opens the folder in the tab you are looking at, no longer in the window's first tab; `Ctrl+G` (Quick Switch) and the list of open folders also take the tab shown. Every tab window reports itself visible, so the tab shown is now recognised as the window's first tab in z-order. Checked on a real two-tab window ([DIALOG_NAVIGATION_CHECK.md](DIALOG_NAVIGATION_CHECK.md)).
+
 ## 1.1.1 — 2026-11-30
 
 Document contents are now searched inside longer words: a number or a code glued to letters (`ITD202507030934`) is found from any piece of it.

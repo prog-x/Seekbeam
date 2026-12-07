@@ -154,12 +154,47 @@ internal static class Program
                 for (int i = 0; i < 40 && !there; i++) { await Task.Delay(100); there = ExplorerShell.OpenFolders().Any(f => f.Window == win.Window && Same(f.Path, beta)); }
                 Add(S, "navigate the same window (and select the file)", ok && there, $"navigated={ok}; now in {(there ? beta : "?")}");
                 Add(S, "Quick Switch target = front-most Explorer folder", Same(ExplorerShell.FrontFolder() ?? "", beta), ExplorerShell.FrontFolder() ?? "none");
+                await SecondTabCheck(S, win.Window, alpha, beta);
                 if (!before.Contains(win.Window)) Win32.PostMessageW(win.Window, 0x0010 /* WM_CLOSE */, 0, 0);
             }
             catch (Exception ex) { Add(S, "error", false, ex.Message); }
             finally { d.InvokeShutdown(); }
         });
         Dispatcher.Run();
+    }
+
+    /// <summary>
+    /// Windows 11 tabs: a second tab is opened (Ctrl+T) and becomes the one shown; navigation must go to it, not to the
+    /// first tab (every tab window reports itself visible). Skipped where Explorer has no tabs.
+    /// </summary>
+    private static async Task SecondTabCheck(string scenario, IntPtr window, string alpha, string beta)
+    {
+        static int Tabs(IntPtr w) { int n = 0; IntPtr t = IntPtr.Zero; while ((t = Win32.FindWindowExW(w, t, "ShellTabWindowClass", null)) != IntPtr.Zero) n++; return n; }
+        int before = Tabs(window);
+        uint target = Win32.GetWindowThreadProcessId(window, out _), me = Win32.GetCurrentThreadId();
+        Win32.AttachThreadInput(me, target, true);
+        Win32.SetForegroundWindow(window);
+        Win32.AttachThreadInput(me, target, false);
+        await Task.Delay(300);
+        if (Win32.GetForegroundWindow() != window) { Add(scenario, "second tab: navigate the tab shown", false, "could not bring Explorer to the foreground"); return; }
+        keybd_event((byte)Win32.VK_CONTROL, 0, 0, 0);
+        Key(0x54 /* T */);
+        keybd_event((byte)Win32.VK_CONTROL, 0, 2, 0);
+        for (int i = 0; i < 30 && Tabs(window) <= before; i++) await Task.Delay(100);
+        if (Tabs(window) <= before) { Add(scenario, "second tab: navigate the tab shown", true, "skipped: no Explorer tabs here"); return; }
+        await Task.Delay(500);
+        bool ok = await ExplorerShell.NavigateAsync(window, alpha, null);
+        List<ExplorerFolder> mine = [];
+        for (int i = 0; i < 40; i++)
+        {
+            await Task.Delay(100);
+            mine = ExplorerShell.OpenFolders().Where(f => f.Window == window).ToList();
+            if (mine.Any(f => f.ActiveTab && Same(f.Path, alpha))) break;
+        }
+        bool shown = mine.Any(f => f.ActiveTab && Same(f.Path, alpha)), firstKept = mine.Any(f => !f.ActiveTab && Same(f.Path, beta));
+        Add(scenario, "second tab: navigate the tab shown, leave the first tab alone", ok && shown && firstKept,
+            string.Join("; ", mine.Select(f => (f.ActiveTab ? "*" : "") + f.Path)));
+        Add(scenario, "second tab: Quick Switch target = the tab shown", Same(ExplorerShell.FrontFolder() ?? "", alpha), ExplorerShell.FrontFolder() ?? "none");
     }
 
     /// <summary>

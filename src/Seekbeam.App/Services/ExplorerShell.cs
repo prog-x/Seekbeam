@@ -4,13 +4,15 @@ using Seekbeam.Core.Diagnostics;
 
 namespace Seekbeam.App.Services;
 
-/// <summary>An open Explorer folder: its top-level window, its tab (Windows 11 tabs) and its path.</summary>
-internal sealed record ExplorerFolder(IntPtr Window, IntPtr Tab, string Path, bool ActiveTab);
+/// <summary>An open Explorer folder: its top-level window, its path, and whether it is the window's active tab (Windows 11 tabs).</summary>
+internal sealed record ExplorerFolder(IntPtr Window, string Path, bool ActiveTab);
 
 /// <summary>
 /// Explorer windows through the shell's documented automation (Shell.Application → IShellWindows): the folders they show
 /// (Quick Switch) and navigation of one window. Read and navigate only. Must be called on an STA thread (the UI thread).
-/// The tab of a window is found with IServiceProvider → IShellBrowser → GetWindow: the visible one is the active tab.
+/// The tab of a window is found with IServiceProvider → IShellBrowser → GetWindow. The active tab is the first
+/// ShellTabWindowClass child of the window in z-order: every tab window reports itself visible (WS_VISIBLE), so
+/// visibility cannot tell them apart.
 /// </summary>
 internal static class ExplorerShell
 {
@@ -38,7 +40,7 @@ internal static class ExplorerShell
         {
             shell = Shell();
             if (shell == null) return res;
-            var items = new List<(IntPtr Window, IntPtr Tab, string Path)>();
+            var items = new List<(IntPtr Window, string Path, bool Active)>();
             foreach (dynamic w in shell.Windows())
             {
                 try
@@ -48,15 +50,15 @@ internal static class ExplorerShell
                     string? path = FolderPath(w);
                     // Real folders only: Home, This PC, libraries, zip folders… report "::{GUID}" or shell names.
                     if (string.IsNullOrEmpty(path) || path.StartsWith("::", StringComparison.Ordinal) || !System.IO.Path.IsPathFullyQualified(path)) continue;
-                    items.Add((top, TabOf(w), path));
+                    items.Add((top, path, IsActiveTab(top, TabOf(w))));
                 }
                 catch (Exception ex) when (ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException) { }
                 finally { Release(w); }
             }
             var z = Win32.TopLevelWindows();
-            foreach (var (window, tab, path) in items.OrderBy(i => { int k = z.IndexOf(i.Window); return k < 0 ? int.MaxValue : k; })
-                         .ThenByDescending(i => i.Tab != IntPtr.Zero && Win32.IsWindowVisible(i.Tab)))
-                res.Add(new ExplorerFolder(window, tab, path, tab == IntPtr.Zero || Win32.IsWindowVisible(tab)));
+            foreach (var (window, path, active) in items.OrderBy(i => { int k = z.IndexOf(i.Window); return k < 0 ? int.MaxValue : k; })
+                         .ThenByDescending(i => i.Active))
+                res.Add(new ExplorerFolder(window, path, active));
         }
         catch (Exception ex) { Log.Debug("Explorer", "Shell windows: " + ex.Message); }
         finally { Release(shell); }
@@ -84,12 +86,13 @@ internal static class ExplorerShell
                 try
                 {
                     if (new IntPtr((long)w.HWND) != window) continue;
-                    IntPtr tab = TabOf(w);
-                    if (target == null || tab == IntPtr.Zero || Win32.IsWindowVisible(tab))
+                    // The tab the user sees; failing that (tab not found), the window's first tab.
+                    bool active = IsActiveTab(window, TabOf(w));
+                    if (target == null || active)
                     {
                         if (target != null) Release(target);
                         target = w; keep = true;
-                        if (tab == IntPtr.Zero || Win32.IsWindowVisible(tab)) break;
+                        if (active) break;
                     }
                 }
                 catch (Exception ex) when (ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
@@ -123,6 +126,17 @@ internal static class ExplorerShell
     {
         try { return (string?)w.Document?.Folder?.Self?.Path; }
         catch (Exception ex) when (ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return null; }
+    }
+
+    /// <summary>
+    /// True if <paramref name="tab"/> is the tab shown in <paramref name="window"/>: the first ShellTabWindowClass child in
+    /// z-order. A window without tabs (older Windows), or a tab that cannot be identified, counts as active.
+    /// </summary>
+    private static bool IsActiveTab(IntPtr window, IntPtr tab)
+    {
+        if (tab == IntPtr.Zero) return true;
+        IntPtr shown = Win32.FindWindowExW(window, IntPtr.Zero, "ShellTabWindowClass", null);
+        return shown == IntPtr.Zero || shown == tab;
     }
 
     private static IntPtr TabOf(object w)

@@ -8,7 +8,7 @@ How Seekbeam drives Open, Save As and folder dialogs and Explorer windows is des
 
 1. Creates a small test tree in `%TEMP%` and fingerprints it (names, sizes, SHA-256).
 2. For each kind of dialog (Open, Save As, folder picker, old folder browser), opens a real dialog, checks that Seekbeam recognises it, drives it (folder chosen, file chosen, folder that no longer exists, focus in the file list as with direct typing), feeds the keyboard router (letter in the file list, letter in the file-name box, Ctrl+G), reads back the dialog's address bar and file-name box, then **closes it with Cancel** and checks the dialog's result: it must be Cancel, never OK.
-3. Opens an Explorer window, lists the open folders (Quick Switch), navigates that window and selects a file.
+3. Opens an Explorer window, lists the open folders (Quick Switch), navigates that window and selects a file; then opens a second tab (Windows 11) and checks that navigation goes to the tab shown, not to the first one.
 4. With `--app <Seekbeam.exe>`: starts the real application with an isolated profile, presses Ctrl twice over the dialog, types path fragments, then an absolute path, then uses a Save As dialog, each time with Enter.
 5. Fingerprints the test tree again: nothing may have changed.
 
@@ -23,9 +23,9 @@ The exit code is 0 only if every check passes.
 
 ## Results
 
-Run: 2026-11-26 17:10 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR · 17,1 s
+Run: 2026-12-05 08:55 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR · 17,8 s
 
-**36/36 checks passed.**
+**38/38 checks passed.**
 
 | Scenario | Check | Result | Detail |
 |---|---|---|---|
@@ -57,6 +57,8 @@ Run: 2026-11-26 17:10 · Microsoft Windows NT 10.0.26300.0 · UI culture fr-FR �
 | Explorer window | not taken over for direct typing | ✅ pass |  |
 | Explorer window | navigate the same window (and select the file) | ✅ pass | navigated=True; now in %TEMP%\…\Beta\Rapports |
 | Explorer window | Quick Switch target = front-most Explorer folder | ✅ pass | %TEMP%\…\Beta\Rapports |
+| Explorer window | second tab: navigate the tab shown, leave the first tab alone | ✅ pass | *%TEMP%\…\Alpha Projets; %TEMP%\…\Beta\Rapports |
+| Explorer window | second tab: Quick Switch target = the tab shown | ✅ pass | %TEMP%\…\Alpha Projets |
 | End to end (Seekbeam.exe) | double Ctrl over the dialog opens the launcher | ✅ pass |  |
 | End to end (Seekbeam.exe) | launcher glued under the dialog | ✅ pass |  |
 | End to end (Seekbeam.exe) | path fragments + Enter: the dialog goes to the folder | ✅ pass | Adresse : %TEMP%\…\Beta\Rapports |

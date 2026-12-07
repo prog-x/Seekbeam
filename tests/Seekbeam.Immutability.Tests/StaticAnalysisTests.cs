@@ -108,7 +108,7 @@ public sealed class StaticAnalysisTests(ITestOutputHelper output)
         // state change), text of the file-name box (WM_GETTEXT/WM_SETTEXT with a timeout) and the Enter key POSTED to it.
         // Seekbeam navigates the dialog and never validates it; nothing here touches the file system.
         "user32.dll!EnumWindows", "user32.dll!EnumChildWindows", "user32.dll!GetClassNameW", "user32.dll!GetDlgCtrlID", "user32.dll!GetAncestor",
-        "user32.dll!IsWindow", "user32.dll!IsWindowVisible", "user32.dll!GetWindowRect", "user32.dll!PostMessageW", "user32.dll!SendMessageTimeoutW",
+        "user32.dll!IsWindow", "user32.dll!IsWindowVisible", "user32.dll!FindWindowExW", "user32.dll!GetWindowRect", "user32.dll!PostMessageW", "user32.dll!SendMessageTimeoutW",
         "user32.dll!MapVirtualKeyW", "user32.dll!GetGUIThreadInfo", "user32.dll!GetAsyncKeyState", "user32.dll!GetKeyState",
         "user32.dll!GetKeyboardLayout", "user32.dll!ToUnicodeEx", "user32.dll!SendInput",
         // "\\server\" typed in the launcher: names of the server's disk shares (read-only query, TD-20)

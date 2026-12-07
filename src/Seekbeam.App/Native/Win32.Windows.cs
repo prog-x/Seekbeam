@@ -28,6 +28,9 @@ internal static partial class Win32
     public static partial bool IsWindow(IntPtr hwnd);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindowVisible(IntPtr hwnd);
+    /// <summary>First child of <paramref name="parent"/> after <paramref name="after"/> in z-order with this class.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] [return: MarshalAs(UnmanagedType.Bool)]

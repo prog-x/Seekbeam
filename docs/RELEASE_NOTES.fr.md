@@ -4,6 +4,8 @@
 
 ## Non publié
 
+- **Correction : onglets de l'Explorateur.** Quand une fenêtre de l'Explorateur a plusieurs onglets (Windows 11), « aller au dossier » (deux fois Ctrl au-dessus de la fenêtre) ouvre désormais le dossier dans l'onglet que vous regardez, et non plus dans le premier onglet de la fenêtre ; `Ctrl+G` (Quick Switch) et la liste des dossiers ouverts retiennent aussi l'onglet affiché. Toutes les fenêtres d'onglet se déclarent visibles : l'onglet affiché est désormais reconnu comme le premier onglet de la fenêtre dans l'ordre Z. Vérifié sur une vraie fenêtre à deux onglets ([DIALOG_NAVIGATION_CHECK.fr.md](DIALOG_NAVIGATION_CHECK.fr.md)).
+
 ## 1.1.1 — 2026-11-30
 
 Le contenu des documents est désormais cherché à l'intérieur des mots plus longs : un numéro ou un code collé à des lettres (`ITD202507030934`) est trouvé à partir de n'importe quel morceau.
